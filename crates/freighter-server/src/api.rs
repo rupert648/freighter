@@ -232,6 +232,7 @@ fn version_metadata(entry: &CrateVersion, published: &[PublishedVersion]) -> Ver
         repository: published.and_then(|p| p.repository.clone()),
         features,
         lib_links: entry.links.clone(),
+        trustpub_data: published.and_then(|p| p.trustpub_data.clone()),
     }
 }
 

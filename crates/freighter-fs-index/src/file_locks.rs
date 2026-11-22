@@ -262,7 +262,11 @@ mod tests {
     fn round_trips_publications() {
         let (versions, _, publish) = deserialize_data(format!("{ENTRY}\n{PUBLISH}\n").as_bytes()).unwrap();
         let publish = publish.unwrap();
-        let recorded = PublishedVersion::new(&publish, chrono::DateTime::UNIX_EPOCH, None, 42);
+        let mut recorded = PublishedVersion::new(&publish, chrono::DateTime::UNIX_EPOCH, None, 42);
+        recorded.trustpub_data = Some(freighter_api_types::index::TrustedPublishing {
+            provider: "github".to_owned(),
+            repository: Some("owner/repo".to_owned()),
+        });
 
         let bytes = serialize_data(&versions, std::slice::from_ref(&recorded), Some(&publish)).unwrap();
         let (versions, published, publish) = deserialize_data(&bytes).unwrap();
@@ -270,6 +274,7 @@ mod tests {
         assert_eq!(versions.len(), 1);
         assert_eq!(published.len(), 1);
         assert_eq!((published[0].vers.to_string(), published[0].crate_size), ("1.0.0".to_owned(), 42));
+        assert_eq!(published[0].trustpub_data.as_ref().unwrap().provider, "github");
         assert!(publish.is_some());
     }
 }

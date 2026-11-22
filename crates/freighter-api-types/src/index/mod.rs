@@ -114,6 +114,18 @@ pub struct PublishedVersion {
     pub homepage: Option<String>,
     pub license: Option<String>,
     pub repository: Option<String>,
+    /// Set only by custom index providers: Freighter does not implement trusted publishing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trustpub_data: Option<TrustedPublishing>,
+}
+
+/// How a version was published through a trusted publisher, in crates.io's `trustpub_data` shape.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct TrustedPublishing {
+    /// For example `github`.
+    pub provider: String,
+    /// The source repository the publishing workflow ran in, for example `owner/repo`.
+    pub repository: Option<String>,
 }
 
 impl PublishedVersion {
@@ -134,6 +146,7 @@ impl PublishedVersion {
             homepage: publish.homepage.clone(),
             license: publish.license.clone(),
             repository: publish.repository.clone(),
+            trustpub_data: None,
         }
     }
 }

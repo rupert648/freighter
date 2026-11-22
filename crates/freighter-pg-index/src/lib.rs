@@ -665,6 +665,8 @@ fn published_version_from_row(row: &Row) -> anyhow::Result<PublishedVersion> {
         homepage: row.get("homepage"),
         license: row.get("license"),
         repository: row.get("repository"),
+        // Not stored: only custom index providers set it.
+        trustpub_data: None,
     })
 }
 

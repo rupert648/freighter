@@ -1,4 +1,4 @@
-use super::DependencyKind;
+use super::{DependencyKind, TrustedPublishing};
 use crate::ownership::response::ListedOwner;
 use chrono::{DateTime, Utc};
 use semver::{Version, VersionReq};
@@ -304,6 +304,7 @@ pub struct VersionMetadata {
     pub repository: Option<String>,
     pub features: HashMap<String, Vec<String>>,
     pub lib_links: Option<String>,
+    pub trustpub_data: Option<TrustedPublishing>,
 }
 
 /// Response body of `GET /api/v1/crates/{name}`.

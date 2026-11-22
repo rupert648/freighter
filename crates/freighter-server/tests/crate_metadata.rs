@@ -70,6 +70,7 @@ async fn serves_recorded_publications_in_the_crates_io_shape() {
     assert_eq!(version["published_by"]["login"], "alice");
     assert_eq!(version["crate_size"], 100);
     assert!(version["created_at"].is_string());
+    assert!(version["trustpub_data"].is_null());
 
     // Yanking rewrites the meta file, which must keep the publication.
     let (status, _) = send(
