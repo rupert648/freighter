@@ -52,6 +52,16 @@ create table crate_versions
     cksum   text    not null,
     yanked  bool    not null default false,
     links   text,
+    -- Recorded per publication. Null for versions published before Freighter recorded them.
+    created_at         timestamptz,
+    published_by_id    integer,
+    published_by_login text,
+    crate_size         bigint,
+    description        text,
+    documentation      text,
+    homepage           text,
+    license            text,
+    repository         text,
     unique (crate, version)
 );
 

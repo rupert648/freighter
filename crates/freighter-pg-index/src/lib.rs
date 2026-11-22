@@ -8,8 +8,10 @@ use freighter_api_types::index::response::{
     ListAllCrateVersion, SearchResults, SearchResultsEntry, SearchResultsMeta,
 };
 use freighter_api_types::index::{
-    CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion, SparseEntries,
+    CrateDetails, CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion,
+    SparseEntries,
 };
+use freighter_api_types::ownership::response::ListedOwner;
 use futures_util::StreamExt;
 use metrics::histogram;
 use postgres_types::ToSql;
@@ -197,6 +199,26 @@ impl IndexProvider for PgIndexProvider {
         }
     }
 
+    async fn get_crate(&self, crate_name: &str) -> IndexResult<CrateDetails> {
+        let versions = self.get_sparse_entry(crate_name).await?.entries;
+
+        let client = self.pool.get().await.map_err(anyhow::Error::from)?;
+        let statement = client
+            .prepare_cached(include_str!("../sql/get-publications.sql"))
+            .await
+            .context("Failed to prepare publications statement")?;
+        let rows = client
+            .query(&statement, &[&crate_name])
+            .await
+            .context("Failed to query publications")?;
+        let published = rows
+            .iter()
+            .map(published_version_from_row)
+            .collect::<anyhow::Result<_>>()?;
+
+        Ok(CrateDetails { versions, published })
+    }
+
     async fn confirm_existence(
         &self,
         crate_name: &str,
@@ -277,8 +299,7 @@ impl IndexProvider for PgIndexProvider {
     async fn publish(
         &self,
         version: &Publish,
-        // The schema has no per-version publication columns yet.
-        _published: &PublishedVersion,
+        published: &PublishedVersion,
         tarball_checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication> {
@@ -464,6 +485,15 @@ impl IndexProvider for PgIndexProvider {
 
         let insert_version_timer = Instant::now();
         let checksum_hex = hex::encode(tarball_checksum);
+        let published_by_id = published
+            .published_by
+            .as_ref()
+            .map(|owner| i32::try_from(owner.id))
+            .transpose()
+            .context("Publisher ID does not fit the database column")?;
+        let published_by_login = published.published_by.as_ref().map(|owner| &owner.login);
+        let crate_size =
+            i64::try_from(published.crate_size).context("Crate size does not fit the database column")?;
 
         let insert_version_row = transaction
             .query_one(
@@ -474,6 +504,15 @@ impl IndexProvider for PgIndexProvider {
                     &checksum_hex,
                     &false,
                     &version.links,
+                    &published.created_at,
+                    &published_by_id,
+                    &published_by_login,
+                    &crate_size,
+                    &published.description,
+                    &published.documentation,
+                    &published.homepage,
+                    &published.license,
+                    &published.repository,
                 ],
             )
             .await
@@ -601,6 +640,32 @@ impl IndexProvider for PgIndexProvider {
 
         Ok(list_all)
     }
+}
+
+fn published_version_from_row(row: &Row) -> anyhow::Result<PublishedVersion> {
+    let published_by_id: Option<i32> = row.get("published_by_id");
+    let published_by_login: Option<String> = row.get("published_by_login");
+    let published_by = match (published_by_id, published_by_login) {
+        (Some(id), Some(login)) => Some(ListedOwner {
+            id: u32::try_from(id).context("Negative publisher ID in db")?,
+            login,
+            name: None,
+        }),
+        _ => None,
+    };
+    let crate_size: i64 = row.try_get("crate_size").context("Publication without a crate size in db")?;
+
+    Ok(PublishedVersion {
+        vers: Version::parse(row.get("version")).context("Failed to parse crate version in db")?,
+        created_at: row.get("created_at"),
+        published_by,
+        crate_size: u64::try_from(crate_size).context("Negative crate size in db")?,
+        description: row.get("description"),
+        documentation: row.get("documentation"),
+        homepage: row.get("homepage"),
+        license: row.get("license"),
+        repository: row.get("repository"),
+    })
 }
 
 fn list_row_to_entry(row: &Row) -> ListAllCrateEntry {

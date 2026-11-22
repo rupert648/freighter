@@ -5,6 +5,7 @@ pub mod common;
 use anyhow::Result;
 use deadpool_postgres::Config;
 use freighter_api_types::index::request::{Publish, PublishDependency};
+use freighter_api_types::index::response::CrateVersions;
 use freighter_api_types::index::IndexProvider;
 use freighter_auth::fs_backend::FsAuthProvider;
 use freighter_auth::AuthProvider;
@@ -338,6 +339,20 @@ async fn e2e_publish_crate_in_index(
     assert_eq!(index.len(), 1);
 
     assert_eq!(body, &tarball[..]);
+
+    // 8. Fetch the crate's publication metadata
+    let mut request = reqwest::Client::new().get(format!("http://{server_addr}/api/v1/crates/{crate_to_publish}"));
+    if let Some(token) = freighter_client.token() {
+        request = request.header(reqwest::header::AUTHORIZATION, token);
+    }
+    let metadata: CrateVersions = request.send().await.unwrap().error_for_status().unwrap().json().await.unwrap();
+
+    assert_eq!(metadata.versions.len(), 1);
+    let version = &metadata.versions[0];
+    assert_eq!(version.num, Version::new(1, 2, 3));
+    assert!(version.created_at.is_some());
+    assert_eq!(version.published_by.as_ref().unwrap().login, client_username);
+    assert_eq!(version.crate_size, Some(tarball.len() as u64));
 
     server_spawned.abort();
 }

@@ -46,6 +46,9 @@ Run the migrations, e.g. with a locally installed `psql`:
 PGPASSWORD=crates-crates-crates psql -U freighter -h localhost -f sql/init-index-db.sql
 ```
 
+`init-index-db.sql` drops and recreates every table. To upgrade an existing index database instead,
+run only the upgrade scripts it doesn't have yet, such as `sql/add-publication-metadata.sql`.
+
 Next, we need an S3-compatible server. You can use an S3 emulator for testing purposes:
 ```
 docker run -it -p 9090:9090 -e initialBuckets=crates -e validKmsKeys="arn:aws:kms:us-east-1:1234567890:key/valid-secret" -e debug=true -t adobe/s3mock
