@@ -16,7 +16,7 @@
 //! It is perfectly possible to perform both streaming uploads and streaming downloads, however
 //! doing so has been left to the future.
 
-use anyhow::{Context, bail};
+use anyhow::{bail, Context};
 use async_trait::async_trait;
 use aws_credential_types::Credentials;
 use aws_sdk_s3::config::{AppName, BehaviorVersion, Config, Region};
@@ -83,9 +83,7 @@ impl S3StorageProvider {
         }
 
         let resp = resp.context("Storage response error")?;
-        let last_modified = resp
-            .last_modified()
-            .and_then(|d| jiff::Timestamp::from_second(d.secs()).ok());
+        let last_modified = resp.last_modified().and_then(|d| jiff::Timestamp::from_second(d.secs()).ok());
 
         let crate_bytes = resp
             .body
@@ -122,7 +120,7 @@ impl S3StorageProvider {
             obj = obj.cache_control(cc);
         }
         if let Some(sha) = meta.sha256 {
-            use base64::{Engine as _, engine};
+            use base64::{engine, Engine as _};
             obj = obj.checksum_sha256(engine::general_purpose::STANDARD.encode(sha));
         }
         for (k, v) in meta.kv {
