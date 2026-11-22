@@ -8,7 +8,7 @@ use freighter_api_types::index::response::{
     ListAllCrateVersion, SearchResults, SearchResultsEntry, SearchResultsMeta,
 };
 use freighter_api_types::index::{
-    CrateVersionExists, IndexError, IndexProvider, IndexResult, SparseEntries,
+    CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion, SparseEntries,
 };
 use freighter_api_types::storage::MetadataStorageProvider;
 use freighter_storage::fs::FsStorageProvider;
@@ -77,13 +77,13 @@ impl FsIndexProvider {
         let lock = self.access_crate(crate_name)?;
         let meta = lock.exclusive().await;
 
-        let (mut releases, publish) = meta.deserialized().await?;
+        let (mut releases, published, publish) = meta.deserialized().await?;
         let release = releases.entries
             .iter_mut()
             .rfind(|v| &v.vers == version)
             .ok_or(IndexError::NotFound)?;
         release.yanked = yank;
-        meta.replace(&releases.entries, publish.as_ref()).await
+        meta.replace(&releases.entries, &published, publish.as_ref()).await
     }
 
     const fn is_valid_crate_file_name_char(c: u8) -> bool {
@@ -162,7 +162,7 @@ impl IndexProvider for FsIndexProvider {
             .await
             .deserialized()
             .await
-            .map(|(versions, _)| versions)
+            .map(|(versions, _, _)| versions)
     }
 
     async fn confirm_existence(
@@ -170,7 +170,7 @@ impl IndexProvider for FsIndexProvider {
         crate_name: &str,
         version: &Version,
     ) -> IndexResult<CrateVersionExists> {
-        let (versions, _) = self
+        let (versions, _, _) = self
             .access_crate(crate_name)?
             .shared()
             .await
@@ -199,6 +199,7 @@ impl IndexProvider for FsIndexProvider {
     async fn publish(
         &self,
         publish: &Publish,
+        published: &PublishedVersion,
         tarball_checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication> {
@@ -238,8 +239,8 @@ impl IndexProvider for FsIndexProvider {
         let lock = self.access_crate(&release.name)?;
         let meta = lock.exclusive().await;
 
-        let mut versions = match meta.deserialized().await {
-            Ok((existing_releases, _)) => {
+        let (mut versions, mut publications) = match meta.deserialized().await {
+            Ok((existing_releases, existing_publications, _)) => {
                 if existing_releases.entries.iter().any(|v| v.vers == release.vers) {
                     return Err(IndexError::Conflict(format!(
                         "{}-{} aleady exists",
@@ -247,16 +248,17 @@ impl IndexProvider for FsIndexProvider {
                     )));
                 }
 
-                existing_releases.entries
+                (existing_releases.entries, existing_publications)
             }
-            Err(IndexError::NotFound) => vec![],
+            Err(IndexError::NotFound) => (vec![], vec![]),
             Err(other) => return Err(other),
         };
         versions.push(release);
+        publications.push(published.clone());
 
         end_step.await?;
 
-        meta.put_index_file(&versions, publish).await?;
+        meta.put_index_file(&versions, &publications, publish).await?;
         Ok(CompletedPublication { warnings: None })
     }
 
@@ -321,7 +323,7 @@ fn get_latest_crate_publishes(
         let fs = Arc::clone(&fs);
         join_set.spawn(async move {
             let res = fs.pull_file(&index_key).await?;
-            let (entries, publish) = deserialize_data(&res.data).context("deserializing index file for list")?;
+            let (entries, _, publish) = deserialize_data(&res.data).context("deserializing index file for list")?;
 
             Ok((SparseEntries { entries, last_modified: res.last_modified }, publish))
         });

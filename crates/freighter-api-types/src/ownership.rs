@@ -6,15 +6,16 @@ pub mod response {
         pub users: Vec<ListedOwner>,
     }
 
-    #[cfg_attr(feature = "client", derive(serde::Deserialize))]
-    #[cfg_attr(feature = "server", derive(serde::Serialize))]
+    #[cfg_attr(any(feature = "client", feature = "index"), derive(serde::Deserialize))]
+    #[cfg_attr(any(feature = "server", feature = "index"), derive(serde::Serialize))]
+    #[derive(Clone, Debug)]
     pub struct ListedOwner {
         // Unique unsigned 32-bit integer of the owner.
         pub id: u32,
         // The unique username of the owner.
         pub login: String,
         // Name of the owner.
-        #[cfg_attr(any(feature = "client", feature = "server"), serde(default))]
+        #[cfg_attr(any(feature = "client", feature = "server", feature = "index"), serde(default))]
         pub name: Option<String>,
     }
 

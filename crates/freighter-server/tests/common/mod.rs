@@ -14,7 +14,7 @@ use freighter_api_types::index::response::{
     SearchResults,
 };
 use freighter_api_types::index::{
-    CrateVersionExists, IndexError, IndexProvider, IndexResult, SparseEntries,
+    CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion, SparseEntries,
 };
 use freighter_api_types::ownership::response::ListedOwner;
 use freighter_api_types::storage::{FileResponse, StorageProvider, StorageResult};
@@ -61,6 +61,7 @@ impl IndexProvider for MockIndexProvider {
     async fn publish(
         &self,
         _version: &Publish,
+        _published: &PublishedVersion,
         _checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication> {

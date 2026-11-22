@@ -4,6 +4,7 @@ use semver::Version;
 use std::future::Future;
 use std::pin::Pin;
 
+use crate::ownership::response::ListedOwner;
 use request::{ListQuery, Publish, PublishDependency};
 use response::{CompletedPublication, CrateVersion, ListAll, SearchResults};
 
@@ -91,6 +92,45 @@ pub struct SparseEntries {
     pub last_modified: Option<DateTime<Utc>>,
 }
 
+/// What the registry recorded when a version was published, beyond its sparse index entry.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct PublishedVersion {
+    pub vers: Version,
+    pub created_at: DateTime<Utc>,
+    /// The user whose token published the version, if the auth backend can identify it.
+    pub published_by: Option<ListedOwner>,
+    /// Size of the `.crate` file in bytes.
+    pub crate_size: u64,
+    // Manifest metadata of this version. `Publish` keeps only the latest version's.
+    pub description: Option<String>,
+    pub documentation: Option<String>,
+    pub homepage: Option<String>,
+    pub license: Option<String>,
+    pub repository: Option<String>,
+}
+
+impl PublishedVersion {
+    #[must_use]
+    pub fn new(
+        publish: &Publish,
+        created_at: DateTime<Utc>,
+        published_by: Option<ListedOwner>,
+        crate_size: u64,
+    ) -> Self {
+        Self {
+            vers: publish.vers.clone(),
+            created_at,
+            published_by,
+            crate_size,
+            description: publish.description.clone(),
+            documentation: publish.documentation.clone(),
+            homepage: publish.homepage.clone(),
+            license: publish.license.clone(),
+            repository: publish.repository.clone(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct CrateVersionExists {
     pub yanked: bool,
@@ -139,12 +179,16 @@ pub trait IndexProvider: Sync {
     async fn search(&self, query_string: &str, limit: usize) -> IndexResult<SearchResults>;
     /// Publish a crate version.
     ///
+    /// `published` describes this publication. Providers that serve per-version metadata
+    /// should store it alongside the index entry.
+    ///
     /// `end_step` is a future to run after the crate has been submitted to the index, but before
     /// any transactional commits have occurred.
     /// If it fails, the operation MUST be rolled back.
     async fn publish(
         &self,
         version: &Publish,
+        published: &PublishedVersion,
         tarball_checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication>;

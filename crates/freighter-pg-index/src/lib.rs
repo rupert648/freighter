@@ -8,7 +8,7 @@ use freighter_api_types::index::response::{
     ListAllCrateVersion, SearchResults, SearchResultsEntry, SearchResultsMeta,
 };
 use freighter_api_types::index::{
-    CrateVersionExists, IndexError, IndexProvider, IndexResult, SparseEntries,
+    CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion, SparseEntries,
 };
 use futures_util::StreamExt;
 use metrics::histogram;
@@ -277,6 +277,8 @@ impl IndexProvider for PgIndexProvider {
     async fn publish(
         &self,
         version: &Publish,
+        // The schema has no per-version publication columns yet.
+        _published: &PublishedVersion,
         tarball_checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication> {

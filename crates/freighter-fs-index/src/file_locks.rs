@@ -1,6 +1,7 @@
 use freighter_api_types::index::request::Publish;
 use freighter_api_types::index::response::CrateVersion;
-use freighter_api_types::index::{IndexError, IndexResult, SparseEntries};
+use freighter_api_types::index::{IndexError, IndexResult, PublishedVersion, SparseEntries};
+use serde::{Deserialize, Serialize};
 use freighter_api_types::storage::{Bytes, Metadata, MetadataStorageProvider};
 use std::collections::hash_map::Entry;
 use std::collections::HashMap;
@@ -107,32 +108,33 @@ pub(crate) struct LockedMetaFile<'a, Guard> {
 }
 
 impl LockedMetaFile<'_, RwLockReadGuard<'_, String>> {
-    pub async fn deserialized(&self) -> IndexResult<(SparseEntries, Option<Publish>)> {
+    pub async fn deserialized(&self) -> IndexResult<(SparseEntries, Vec<PublishedVersion>, Option<Publish>)> {
         let res = self.fs.pull_file(&self.rel_path).await?;
-        let (entries, publish) = deserialize_data(&res.data)?;
+        let (entries, published, publish) = deserialize_data(&res.data)?;
         Ok((SparseEntries {
             entries,
             last_modified: res.last_modified,
-        }, publish))
+        }, published, publish))
     }
 }
 
 impl LockedMetaFile<'_, RwLockWriteGuard<'_, String>> {
-    pub async fn deserialized(&self) -> IndexResult<(SparseEntries, Option<Publish>)> {
+    pub async fn deserialized(&self) -> IndexResult<(SparseEntries, Vec<PublishedVersion>, Option<Publish>)> {
         let res = self.fs.pull_file(&self.rel_path).await?;
-        let (entries, publish) = deserialize_data(&res.data)?;
+        let (entries, published, publish) = deserialize_data(&res.data)?;
         Ok((SparseEntries {
             entries,
             last_modified: res.last_modified,
-        }, publish))
+        }, published, publish))
     }
 
     pub async fn replace(
         &self,
         data: &[CrateVersion],
+        published: &[PublishedVersion],
         publish: Option<&Publish>,
     ) -> IndexResult<()> {
-        let bytes = serialize_data(data, publish)?;
+        let bytes = serialize_data(data, published, publish)?;
         let meta = Metadata {
             content_type: Some("application/json"),
             content_length: Some(bytes.len()),
@@ -150,6 +152,7 @@ impl LockedMetaFile<'_, RwLockWriteGuard<'_, String>> {
     pub async fn put_index_file(
         &self,
         versions: &[CrateVersion],
+        published: &[PublishedVersion],
         latest_publish: &Publish,
     ) -> IndexResult<()> {
         let meta = Metadata {
@@ -164,7 +167,7 @@ impl LockedMetaFile<'_, RwLockWriteGuard<'_, String>> {
         self.fs
             .put_file(
                 &self.rel_path,
-                serialize_data(versions, Some(latest_publish))?,
+                serialize_data(versions, published, Some(latest_publish))?,
                 meta,
             )
             .await
@@ -172,10 +175,18 @@ impl LockedMetaFile<'_, RwLockWriteGuard<'_, String>> {
     }
 }
 
+/// A meta file line recording one publication. The wrapper keeps it distinct from index
+/// entries and from the trailing `Publish` line.
+#[derive(Serialize, Deserialize)]
+struct PublishedLine<T> {
+    published: T,
+}
+
 pub(crate) fn deserialize_data(
     json_lines: &[u8],
-) -> IndexResult<(Vec<CrateVersion>, Option<Publish>)> {
+) -> IndexResult<(Vec<CrateVersion>, Vec<PublishedVersion>, Option<Publish>)> {
     let mut versions = Vec::new();
+    let mut published = Vec::new();
     let mut publish = None;
 
     for line in json_lines
@@ -190,6 +201,8 @@ pub(crate) fn deserialize_data(
 
         if let Ok(version) = serde_json::from_slice::<CrateVersion>(line) {
             versions.push(version);
+        } else if let Ok(line) = serde_json::from_slice::<PublishedLine<PublishedVersion>>(line) {
+            published.push(line.published);
         } else if let Ok(p) = serde_json::from_slice::<Publish>(line) {
             publish = Some(p);
         } else {
@@ -199,13 +212,23 @@ pub(crate) fn deserialize_data(
         }
     }
 
-    Ok((versions, publish))
+    Ok((versions, published, publish))
 }
 
-fn serialize_data(versions: &[CrateVersion], publish: Option<&Publish>) -> IndexResult<Bytes> {
-    let mut json_lines = Vec::with_capacity((versions.len() + 1) * 128);
+fn serialize_data(
+    versions: &[CrateVersion],
+    published: &[PublishedVersion],
+    publish: Option<&Publish>,
+) -> IndexResult<Bytes> {
+    let mut json_lines = Vec::with_capacity((versions.len() + published.len() + 1) * 128);
     for v in versions {
         serde_json::to_writer(&mut json_lines, v)
+            .map_err(|e| IndexError::ServiceError(e.into()))?;
+        json_lines.push(b'\n');
+    }
+
+    for p in published {
+        serde_json::to_writer(&mut json_lines, &PublishedLine { published: p })
             .map_err(|e| IndexError::ServiceError(e.into()))?;
         json_lines.push(b'\n');
     }
@@ -217,4 +240,36 @@ fn serialize_data(versions: &[CrateVersion], publish: Option<&Publish>) -> Index
     }
 
     Ok(json_lines.into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ENTRY: &str = r#"{"name":"demo","vers":"1.0.0","deps":[],"cksum":"0000000000000000000000000000000000000000000000000000000000000000","features":{},"v":2}"#;
+    const PUBLISH: &str = r#"{"name":"demo","vers":"1.0.0","deps":[],"features":{}}"#;
+
+    #[test]
+    fn reads_meta_files_written_before_publications_were_recorded() {
+        let (versions, published, publish) = deserialize_data(format!("{ENTRY}\n{PUBLISH}\n").as_bytes()).unwrap();
+
+        assert_eq!(versions.len(), 1);
+        assert!(published.is_empty());
+        assert!(publish.is_some());
+    }
+
+    #[test]
+    fn round_trips_publications() {
+        let (versions, _, publish) = deserialize_data(format!("{ENTRY}\n{PUBLISH}\n").as_bytes()).unwrap();
+        let publish = publish.unwrap();
+        let recorded = PublishedVersion::new(&publish, chrono::DateTime::UNIX_EPOCH, None, 42);
+
+        let bytes = serialize_data(&versions, std::slice::from_ref(&recorded), Some(&publish)).unwrap();
+        let (versions, published, publish) = deserialize_data(&bytes).unwrap();
+
+        assert_eq!(versions.len(), 1);
+        assert_eq!(published.len(), 1);
+        assert_eq!((published[0].vers.to_string(), published[0].crate_size), ("1.0.0".to_owned(), 42));
+        assert!(publish.is_some());
+    }
 }

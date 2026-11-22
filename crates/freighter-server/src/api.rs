@@ -5,10 +5,11 @@ use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post, put};
 use axum::{Form, Json, Router};
+use chrono::Utc;
 use freighter_api_types::auth::request::AuthForm;
 use freighter_api_types::index::request::{Publish, SearchQuery};
 use freighter_api_types::index::response::{CompletedPublication, SearchResults, YankResult};
-use freighter_api_types::index::IndexError;
+use freighter_api_types::index::{IndexError, PublishedVersion};
 use freighter_api_types::ownership::response::{ChangedOwnership, OwnerList};
 use freighter_api_types::storage::StorageError;
 use freighter_auth::AuthError;
@@ -93,6 +94,13 @@ async fn publish(
 
     auth_result?;
 
+    let published_by = match state.auth.token_owner(auth).await {
+        Ok(owner) => Some(owner),
+        Err(AuthError::Unimplemented) => None,
+        Err(e) => return Err(e.into()),
+    };
+    let published = PublishedVersion::new(&json, Utc::now(), published_by, crate_bytes.len() as u64);
+
     let version = json.vers.to_string();
     let mut stored_crate = false;
     let tarball_checksum: [u8; 32] = Sha256::digest(&crate_bytes).into();
@@ -119,7 +127,7 @@ async fn publish(
             stored_crate = true;
             Ok(())
         });
-        state.index.publish(&json, tarball_checksum, end_step).await
+        state.index.publish(&json, &published, tarball_checksum, end_step).await
     };
 
     match res {

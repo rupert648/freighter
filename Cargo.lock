@@ -1290,6 +1290,7 @@ dependencies = [
  "async-trait",
  "axum",
  "axum-extra",
+ "chrono",
  "deadpool-postgres",
  "freighter-api-types",
  "freighter-auth",
