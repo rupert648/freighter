@@ -2,7 +2,7 @@ pub mod common;
 
 use crate::common::utils::{crate_version, generate_crate_payload};
 use crate::common::{MockIndexProvider, ServiceStateBuilder};
-use axum::body::{to_bytes, Body};
+use axum::body::{Body, to_bytes};
 
 use axum::http::{Request, StatusCode};
 use freighter_api_types::index::response::CrateVersion;

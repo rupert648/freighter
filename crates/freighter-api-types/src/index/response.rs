@@ -1,5 +1,5 @@
 use super::DependencyKind;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use semver::{Version, VersionReq};
 #[cfg(any(feature = "index", feature = "client"))]
 use serde::Deserialize;
@@ -64,12 +64,18 @@ pub struct CrateVersion {
     pub features: HashMap<String, Vec<String>>,
     /// Boolean of whether or not this version has been yanked.
     #[cfg_attr(any(feature = "index", feature = "client"), serde(default))]
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "is_false"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "is_false")
+    )]
     pub yanked: bool,
     /// The `links` string value from the package's manifest, or null if not specified.
     ///
     /// This field is optional and defaults to null.
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "Option::is_none")
+    )]
     pub links: Option<String>,
     /// An unsigned 32-bit integer value indicating the schema version of this entry.
     ///
@@ -86,7 +92,10 @@ pub struct CrateVersion {
     ///   This is honored in Rust version 1.51 and newer.
     /// * 2: The addition of the `features2` field.
     ///   This is honored in Rust version 1.60 and newer.
-    #[cfg_attr(any(feature = "index", feature = "client"), serde(default = "default_v"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "client"),
+        serde(default = "default_v")
+    )]
     pub v: u32,
     /// This optional field contains features with new, extended syntax.
     ///
@@ -103,7 +112,10 @@ pub struct CrateVersion {
     /// to include those in the "features" field. Using this is only necessary if the registry
     /// wants to support cargo versions older than 1.19, which in practice is only crates.io since
     /// those older versions do not support other registries.
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "HashMap::is_empty"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "HashMap::is_empty")
+    )]
     #[cfg_attr(any(feature = "index", feature = "client"), serde(default))]
     pub features2: HashMap<String, Vec<String>>,
 }
@@ -133,7 +145,10 @@ pub struct Dependency {
     /// The target platform for the dependency.
     ///
     /// null if not a target dependency. Otherwise, a string such as `cfg(windows)`.
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "Option::is_none")
+    )]
     #[cfg_attr(any(feature = "index", feature = "client"), serde(default))]
     pub target: Option<String>,
     /// The dependency kind.
@@ -145,13 +160,19 @@ pub struct Dependency {
     /// The URL of the index of the registry where this dependency is from as a string.
     ///
     /// If not specified or null, it is assumed the dependency is in the current registry.
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "Option::is_none")
+    )]
     pub registry: Option<String>,
     /// If the dependency is renamed, this is a string of the actual package name.
     ///
     /// If not specified or null, this dependency is not
     /// renamed.
-    #[cfg_attr(any(feature = "index", feature = "server"), serde(skip_serializing_if = "Option::is_none"))]
+    #[cfg_attr(
+        any(feature = "index", feature = "server"),
+        serde(skip_serializing_if = "Option::is_none")
+    )]
     pub package: Option<String>,
 }
 
@@ -177,9 +198,9 @@ pub struct ListAllCrateEntry {
     /// Textual description of the crate.
     pub description: String,
     /// Date and time that this crate was created.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// Date and time that this crate was last updated.
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
     /// Optional homepage for the crate.
     pub homepage: Option<String>,
     /// Optional repository link.

@@ -2,7 +2,7 @@ use crate::cf_access::{CfAccess, UserId};
 use crate::{AuthError, AuthProvider, AuthResult};
 use async_trait::async_trait;
 use freighter_api_types::ownership::response::ListedOwner;
-use http::{header, HeaderMap, StatusCode};
+use http::{HeaderMap, StatusCode, header};
 use serde::Deserialize;
 use std::collections::HashSet;
 

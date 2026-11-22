@@ -155,7 +155,10 @@ impl CfAccess {
 
         // Service Token gets an empty string in `sub`!
         if user_id.is_service_token() != sub_was_empty {
-            return Err(anyhow::anyhow!("claims.sub doesn't match claims.common_name service token pattern").into());
+            return Err(anyhow::anyhow!(
+                "claims.sub doesn't match claims.common_name service token pattern"
+            )
+            .into());
         }
 
         Ok(user_id)

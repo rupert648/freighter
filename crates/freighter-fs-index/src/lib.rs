@@ -1,7 +1,6 @@
 #![allow(clippy::type_complexity)]
 use anyhow::Context;
 use async_trait::async_trait;
-use chrono::Utc;
 use freighter_api_types::index::request::{ListQuery, Publish};
 use freighter_api_types::index::response::{
     CompletedPublication, CrateVersion, Dependency, ListAll, ListAllCrateEntry,
@@ -78,7 +77,8 @@ impl FsIndexProvider {
         let meta = lock.exclusive().await;
 
         let (mut releases, publish) = meta.deserialized().await?;
-        let release = releases.entries
+        let release = releases
+            .entries
             .iter_mut()
             .rfind(|v| &v.vers == version)
             .ok_or(IndexError::NotFound)?;
@@ -240,7 +240,11 @@ impl IndexProvider for FsIndexProvider {
 
         let mut versions = match meta.deserialized().await {
             Ok((existing_releases, _)) => {
-                if existing_releases.entries.iter().any(|v| v.vers == release.vers) {
+                if existing_releases
+                    .entries
+                    .iter()
+                    .any(|v| v.vers == release.vers)
+                {
                     return Err(IndexError::Conflict(format!(
                         "{}-{} aleady exists",
                         publish.name, publish.vers
@@ -295,8 +299,12 @@ impl IndexProvider for FsIndexProvider {
             get_latest_crate_publishes(Arc::clone(&self.fs), index_keys);
 
         while let Some(handle) = crate_versions_with_publish.join_next().await {
-            let Ok(Ok((mut versions, publish_meta))) = handle else { continue };
-            let Some(most_recent_version) = versions.entries.pop() else { continue };
+            let Ok(Ok((mut versions, publish_meta))) = handle else {
+                continue;
+            };
+            let Some(most_recent_version) = versions.entries.pop() else {
+                continue;
+            };
             results.push(SearchResultsEntry {
                 name: most_recent_version.name,
                 max_version: most_recent_version.vers,
@@ -321,9 +329,16 @@ fn get_latest_crate_publishes(
         let fs = Arc::clone(&fs);
         join_set.spawn(async move {
             let res = fs.pull_file(&index_key).await?;
-            let (entries, publish) = deserialize_data(&res.data).context("deserializing index file for list")?;
+            let (entries, publish) =
+                deserialize_data(&res.data).context("deserializing index file for list")?;
 
-            Ok((SparseEntries { entries, last_modified: res.last_modified }, publish))
+            Ok((
+                SparseEntries {
+                    entries,
+                    last_modified: res.last_modified,
+                },
+                publish,
+            ))
         });
     }
 
@@ -343,11 +358,12 @@ fn convert_publish_to_crate_entry(
     });
 
     // We don't have exact dates
-    let last_modified = versions.last_modified.unwrap_or_else(Utc::now);
+    let last_modified = versions.last_modified.unwrap_or_else(jiff::Timestamp::now);
 
     ListAllCrateEntry {
         name: publish.name.clone(),
-        versions: versions.entries
+        versions: versions
+            .entries
             .into_iter()
             .map(|version| ListAllCrateVersion {
                 version: version.vers,

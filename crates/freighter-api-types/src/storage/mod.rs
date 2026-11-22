@@ -1,7 +1,7 @@
 pub use bytes::Bytes;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::HashMap;
 
 pub use error::{StorageError, StorageResult};
@@ -45,7 +45,7 @@ pub struct Metadata {
 }
 
 pub struct FileResponse {
-    pub last_modified: Option<DateTime<Utc>>,
+    pub last_modified: Option<Timestamp>,
     pub data: Bytes,
 }
 

@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use semver::Version;
 use std::future::Future;
 use std::pin::Pin;
@@ -88,7 +88,7 @@ impl From<response::CrateVersion> for request::Publish {
 
 pub struct SparseEntries {
     pub entries: Vec<CrateVersion>,
-    pub last_modified: Option<DateTime<Utc>>,
+    pub last_modified: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Copy)]

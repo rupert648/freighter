@@ -4,10 +4,10 @@ pub mod common;
 
 use anyhow::Result;
 use deadpool_postgres::Config;
-use freighter_api_types::index::request::{Publish, PublishDependency};
 use freighter_api_types::index::IndexProvider;
-use freighter_auth::fs_backend::FsAuthProvider;
+use freighter_api_types::index::request::{Publish, PublishDependency};
 use freighter_auth::AuthProvider;
+use freighter_auth::fs_backend::FsAuthProvider;
 use freighter_client::Client;
 use freighter_fs_index::FsIndexProvider;
 use freighter_pg_index::PgIndexProvider;
@@ -195,8 +195,9 @@ async fn e2e_publish_crate_in_index(
     let server_spawned = tokio::spawn(timeout(Duration::from_secs(5), server_future));
     let _ = timeout(Duration::from_secs(5), listening).await;
 
-    let mut freighter_client =
-        Client::new(&format!("http://{server_addr}/index"), default_token).await.unwrap();
+    let mut freighter_client = Client::new(&format!("http://{server_addr}/index"), default_token)
+        .await
+        .unwrap();
 
     if !config.auth_required {
         // 1. Create a user to get a publish token.

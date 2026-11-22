@@ -6,9 +6,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{delete, get, post, put};
 use axum::{Form, Json, Router};
 use freighter_api_types::auth::request::AuthForm;
+use freighter_api_types::index::IndexError;
 use freighter_api_types::index::request::{Publish, SearchQuery};
 use freighter_api_types::index::response::{CompletedPublication, SearchResults, YankResult};
-use freighter_api_types::index::IndexError;
 use freighter_api_types::ownership::response::{ChangedOwnership, OwnerList};
 use freighter_api_types::storage::StorageError;
 use freighter_auth::AuthError;
@@ -218,7 +218,9 @@ async fn add_owners(
         )
         .await?;
 
-    Ok(Json(ChangedOwnership::with_msg("owners successfully added".into())))
+    Ok(Json(ChangedOwnership::with_msg(
+        "owners successfully added".into(),
+    )))
 }
 
 async fn remove_owners(

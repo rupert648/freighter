@@ -1,8 +1,11 @@
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserializer, Serializer};
 
-pub fn serialize<S: Serializer, const N: usize>(binary: &[u8; N], serializer: S)-> Result<S::Ok, S::Error> {
+pub fn serialize<S: Serializer, const N: usize>(
+    binary: &[u8; N],
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     let mut tmp = String::with_capacity(base64::encoded_len(N, false).unwrap_or(0));
     encode(binary, &mut tmp);
     serializer.serialize_str(&tmp)
@@ -19,11 +22,15 @@ pub fn decode<const N: usize>(base64: &str) -> Option<[u8; N]> {
     }
     // this is a safe function. the checked version checks against a pessimistic estimate,
     // which can't roundtrip any specific length!
-    URL_SAFE_NO_PAD.decode_slice_unchecked(base64, &mut buf).ok()?;
+    URL_SAFE_NO_PAD
+        .decode_slice_unchecked(base64, &mut buf)
+        .ok()?;
     Some(buf)
 }
 
-pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(deserializer: D) -> Result<[u8; N], D::Error> {
+pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(
+    deserializer: D,
+) -> Result<[u8; N], D::Error> {
     struct TokenVisitor<const N: usize>;
     use serde::de::{Error, Unexpected, Visitor};
     use std::fmt;
@@ -32,7 +39,12 @@ pub fn deserialize<'de, D: Deserializer<'de>, const N: usize>(deserializer: D) -
         type Value = [u8; N];
 
         fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-            write!(f, "{} base64 chars for {} bytes", base64::encoded_len(N, false).unwrap_or(0), N)
+            write!(
+                f,
+                "{} base64 chars for {} bytes",
+                base64::encoded_len(N, false).unwrap_or(0),
+                N
+            )
         }
 
         fn visit_str<E: Error>(self, s: &str) -> Result<Self::Value, E> {

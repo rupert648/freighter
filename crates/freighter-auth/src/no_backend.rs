@@ -40,7 +40,12 @@ impl AuthProvider for NoAuthProvider {
         nope()
     }
 
-    async fn remove_owners(&self, _token: &str, _users: &[&str], _crate_name: &str) -> AuthResult<()> {
+    async fn remove_owners(
+        &self,
+        _token: &str,
+        _users: &[&str],
+        _crate_name: &str,
+    ) -> AuthResult<()> {
         nope()
     }
 

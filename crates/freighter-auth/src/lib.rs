@@ -96,7 +96,10 @@ pub trait AuthProvider {
         Err(AuthError::Unimplemented)
     }
 
-    fn token_from_headers<'h>(&self, headers: &'h HeaderMap) -> Result<Option<&'h str>, StatusCode> {
+    fn token_from_headers<'h>(
+        &self,
+        headers: &'h HeaderMap,
+    ) -> Result<Option<&'h str>, StatusCode> {
         default_token_from_headers(headers)
     }
 }

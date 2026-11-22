@@ -31,9 +31,9 @@ anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 bytes = { workspace = true, optional = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 hex = { workspace = true }
-postgres-types = { workspace = true, optional = true, features = ["derive", "with-chrono-0_4"] }
+postgres-types = { workspace = true, optional = true, features = ["derive", "with-jiff-0_2"] }
 serde = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
 semver = { workspace = true, optional = true }

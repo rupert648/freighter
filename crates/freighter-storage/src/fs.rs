@@ -33,7 +33,10 @@ impl MetadataStorageProvider for FsStorageProvider {
     async fn pull_file(&self, path: &str) -> StorageResult<FileResponse> {
         let mut file = File::open(self.root.join(path))?;
         let meta = file.metadata()?;
-        let last_modified = meta.modified().ok().map(From::from);
+        let last_modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| jiff::Timestamp::try_from(t).ok());
         let mut buf = Vec::new();
         file.read_to_end(&mut buf)?;
         Ok(FileResponse {

@@ -2,7 +2,7 @@ use freighter_api_types::index::request::Publish;
 use freighter_api_types::index::response::{
     CompletedPublication, CrateVersion, ListAll, RegistryConfig,
 };
-use reqwest::header::{HeaderValue, AUTHORIZATION};
+use reqwest::header::{AUTHORIZATION, HeaderValue};
 use reqwest::{Body, Request, StatusCode};
 use semver::Version;
 use thiserror::Error;
@@ -58,7 +58,11 @@ impl Client {
         Self::from_reqwest(endpoint, token, http).await
     }
 
-    pub async fn from_reqwest(endpoint: &str, token: Option<String>, client: reqwest::Client) -> Result<Self, Error> {
+    pub async fn from_reqwest(
+        endpoint: &str,
+        token: Option<String>,
+        client: reqwest::Client,
+    ) -> Result<Self, Error> {
         let endpoint = endpoint.trim_end_matches('/').to_string();
         let config_url = format!("{endpoint}/config.json");
 
@@ -66,11 +70,19 @@ impl Client {
         let mut resp = client.get(&config_url).send().await?;
 
         if resp.status() == StatusCode::UNAUTHORIZED {
-            let token = token.as_ref().expect("registry requires auth, no token given");
+            let token = token
+                .as_ref()
+                .expect("registry requires auth, no token given");
             auth_required = true;
-            resp = client.get(&config_url)
-                .header(AUTHORIZATION, HeaderValue::from_str(token).map_err(anyhow::Error::from)?)
-                .send().await.unwrap();
+            resp = client
+                .get(&config_url)
+                .header(
+                    AUTHORIZATION,
+                    HeaderValue::from_str(token).map_err(anyhow::Error::from)?,
+                )
+                .send()
+                .await
+                .unwrap();
         }
 
         if resp.status() != StatusCode::OK {
@@ -159,13 +171,19 @@ impl Client {
         buf[4..tarball_len_off].copy_from_slice(&serialized);
 
         // copy tarball len to buffer
-        buf[tarball_len_off..tarball_off].copy_from_slice(&u32::try_from(tarball.len()).unwrap().to_le_bytes());
+        buf[tarball_len_off..tarball_off]
+            .copy_from_slice(&u32::try_from(tarball.len()).unwrap().to_le_bytes());
 
         // copy tarball to buffer
         buf[tarball_off..].copy_from_slice(tarball);
 
-        let url = format!("{}{}/{API_PATH}/new",
-            if self.config.api.contains("://") {""} else {"http://"},
+        let url = format!(
+            "{}{}/{API_PATH}/new",
+            if self.config.api.contains("://") {
+                ""
+            } else {
+                "http://"
+            },
             self.config.api
         );
         let mut req = self.http.put(url).build().unwrap();
@@ -238,8 +256,13 @@ impl Client {
     // }
 
     pub async fn register(&mut self, username: &str) -> Result<()> {
-        let url = format!("{}{}/{API_PATH}/account",
-            if self.config.api.contains("://") {""} else {"http://"},
+        let url = format!(
+            "{}{}/{API_PATH}/account",
+            if self.config.api.contains("://") {
+                ""
+            } else {
+                "http://"
+            },
             self.config.api
         );
 

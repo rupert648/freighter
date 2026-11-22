@@ -1,8 +1,8 @@
 use crate::ServiceState;
-use axum::extract::{Path, State};
-use axum::http::{header, HeaderMap, StatusCode};
-use axum::routing::get;
 use axum::Router;
+use axum::extract::{Path, State};
+use axum::http::{HeaderMap, StatusCode, header};
+use axum::routing::get;
 use semver::Version;
 use std::sync::Arc;
 
@@ -33,7 +33,13 @@ async fn serve_crate(
         .await?;
 
     let mut res = axum::response::Response::new(crate_res.data.into());
-    if let Some(last_mod) = crate_res.last_modified.and_then(|d| d.to_rfc2822().try_into().ok()) {
+    if let Some(last_mod) = crate_res.last_modified.and_then(|d| {
+        jiff::fmt::rfc2822::DateTimePrinter::new()
+            .timestamp_to_rfc9110_string(&d)
+            .ok()?
+            .try_into()
+            .ok()
+    }) {
         res.headers_mut().insert(header::LAST_MODIFIED, last_mod);
     }
 

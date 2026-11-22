@@ -1,15 +1,18 @@
-#![expect(clippy::result_large_err, reason="axum routes can return a Response in an Err")]
+#![expect(
+    clippy::result_large_err,
+    reason = "axum routes can return a Response in an Err"
+)]
 
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, MatchedPath, Query, State};
-use axum::http::{header, HeaderMap, HeaderValue, Request, StatusCode};
-use axum::middleware::{from_fn, Next};
+use axum::http::{HeaderMap, HeaderValue, Request, StatusCode, header};
+use axum::middleware::{Next, from_fn};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use freighter_api_types::index::IndexProvider;
 use freighter_api_types::index::request::ListQuery;
 use freighter_api_types::index::response::ListAll;
-use freighter_api_types::index::IndexProvider;
 use freighter_api_types::storage::StorageProvider;
 use freighter_auth::AuthProvider;
 use metrics::{counter, histogram};
@@ -153,8 +156,13 @@ async fn metrics_layer(request: Request<Body>, next: Next) -> Response {
 
 async fn x_powered_by(request: Request<Body>, next: Next) -> Response {
     let mut response = next.run(request).await;
-    response.headers_mut().insert("x-powered-by", HeaderValue::from_static(concat!("freighter/", env!("CARGO_PKG_VERSION"))));
-    response.headers_mut().insert(header::SERVER, HeaderValue::from_static("axum/0.7"));
+    response.headers_mut().insert(
+        "x-powered-by",
+        HeaderValue::from_static(concat!("freighter/", env!("CARGO_PKG_VERSION"))),
+    );
+    response
+        .headers_mut()
+        .insert(header::SERVER, HeaderValue::from_static("axum/0.7"));
     response
 }
 
@@ -187,7 +195,10 @@ async fn list(
     Query(query): Query<ListQuery>,
 ) -> axum::response::Result<Json<ListAll>> {
     if state.config.auth_required {
-        let token = state.auth.token_from_headers(&headers)?.ok_or(StatusCode::UNAUTHORIZED)?;
+        let token = state
+            .auth
+            .token_from_headers(&headers)?
+            .ok_or(StatusCode::UNAUTHORIZED)?;
         state.auth.auth_view_full_index(token).await?;
     }
 
@@ -206,11 +217,11 @@ async fn healthcheck(State(state): State<Arc<ServiceState>>) -> axum::response::
                 tracing::error!("{label} healthcheck: {e}");
             }
             Err(format!("{label} failed"))
-        },
+        }
         Err(_) => {
             tracing::warn!("{label} healthcheck timed out after {check_time:?}");
             Err(format!("{label} timed out"))
-        },
+        }
     };
 
     try_join! {

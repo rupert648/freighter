@@ -55,7 +55,10 @@ impl FsAuthProvider {
         out.push_str(TOKEN_PREFIX);
         base64_serde::encode(bare_token, &mut out);
         debug_assert!(out.starts_with(TOKEN_PREFIX) && out.len() > bare_token.len());
-        debug_assert_eq!(self.token_from_str(&out).expect(&out), self.hash_token(bare_token));
+        debug_assert_eq!(
+            self.token_from_str(&out).expect(&out),
+            self.hash_token(bare_token)
+        );
         out
     }
 
@@ -75,9 +78,15 @@ impl FsAuthProvider {
     }
 
     fn load_owners_file(&self) -> AuthResult<Owners> {
-        if self.owners_file_path.try_exists().context("access to owners dir").map_err(AuthError::ServiceError)? {
+        if self
+            .owners_file_path
+            .try_exists()
+            .context("access to owners dir")
+            .map_err(AuthError::ServiceError)?
+        {
             std::fs::File::open(&self.owners_file_path)
-                .map(BufReader::new).context("read owners")
+                .map(BufReader::new)
+                .context("read owners")
                 .and_then(|r| serde_json::from_reader(r).context("parse owners"))
                 .map_err(AuthError::ServiceError)
         } else {
@@ -159,31 +168,57 @@ impl AuthProvider for FsAuthProvider {
         Ok(token_str)
     }
 
-    async fn list_owners(&self, _owner_list_is_public: &str, crate_name: &str) -> AuthResult<Vec<ListedOwner>> {
+    async fn list_owners(
+        &self,
+        _owner_list_is_public: &str,
+        crate_name: &str,
+    ) -> AuthResult<Vec<ListedOwner>> {
         let all_owners = &*self.owners()?;
-        let owners = all_owners.crate_owners.get(crate_name).ok_or(AuthError::CrateNotFound)?;
-        Ok(owners.iter().map(|login| ListedOwner {
-            id: 0,
-            login: login.to_string(),
-            name: None,
-        }).collect())
+        let owners = all_owners
+            .crate_owners
+            .get(crate_name)
+            .ok_or(AuthError::CrateNotFound)?;
+        Ok(owners
+            .iter()
+            .map(|login| ListedOwner {
+                id: 0,
+                login: login.to_string(),
+                name: None,
+            })
+            .collect())
     }
 
-    async fn add_owners(&self, token_str: &str, users: &[&str], crate_name: &str) -> AuthResult<()> {
+    async fn add_owners(
+        &self,
+        token_str: &str,
+        users: &[&str],
+        crate_name: &str,
+    ) -> AuthResult<()> {
         let hashed_token = self.token_from_str(token_str)?;
         let owners = &mut *self.owners_mut()?;
         owners.ensure_authorized_for_crate(&hashed_token, crate_name)?;
-        let crate_owners = owners.crate_owners.get_mut(crate_name).ok_or(AuthError::CrateNotFound)?;
+        let crate_owners = owners
+            .crate_owners
+            .get_mut(crate_name)
+            .ok_or(AuthError::CrateNotFound)?;
         crate_owners.extend(users.iter().map(|&login| login.into()));
         self.sync_owners(owners)?;
         Ok(())
     }
 
-    async fn remove_owners(&self, token_str: &str, users: &[&str], crate_name: &str, ) -> AuthResult<()> {
+    async fn remove_owners(
+        &self,
+        token_str: &str,
+        users: &[&str],
+        crate_name: &str,
+    ) -> AuthResult<()> {
         let hashed_token = self.token_from_str(token_str)?;
         let owners = &mut *self.owners_mut()?;
         owners.ensure_authorized_for_crate(&hashed_token, crate_name)?;
-        let crate_owners = owners.crate_owners.get_mut(crate_name).ok_or(AuthError::CrateNotFound)?;
+        let crate_owners = owners
+            .crate_owners
+            .get_mut(crate_name)
+            .ok_or(AuthError::CrateNotFound)?;
         for &login in users {
             if crate_owners.len() > 1 {
                 crate_owners.remove(login);
@@ -203,7 +238,9 @@ impl AuthProvider for FsAuthProvider {
         // If the crate doesn't exist yet, allow anybody to publish
         if owners.crate_owners.get_mut(crate_name).is_none() {
             let login = owners.login_for_token(&hashed_token)?.into();
-            owners.crate_owners.insert(crate_name.into(), [login].into_iter().collect());
+            owners
+                .crate_owners
+                .insert(crate_name.into(), [login].into_iter().collect());
         }
 
         owners.ensure_authorized_for_crate(&hashed_token, crate_name)?;
@@ -212,7 +249,9 @@ impl AuthProvider for FsAuthProvider {
 
     async fn auth_yank(&self, token_str: &str, crate_name: &str) -> AuthResult<()> {
         let hashed_token = self.token_from_str(token_str)?;
-        self.owners()?.ensure_authorized_for_crate(&hashed_token, crate_name).map(drop)
+        self.owners()?
+            .ensure_authorized_for_crate(&hashed_token, crate_name)
+            .map(drop)
     }
 
     /// Fetch of config.json.
@@ -220,11 +259,19 @@ impl AuthProvider for FsAuthProvider {
         self.ensure_valid_token(token_str)
     }
 
-    async fn auth_index_fetch(&self, token_str: &str, _all_users_can_read_crates: &str) -> AuthResult<()> {
+    async fn auth_index_fetch(
+        &self,
+        token_str: &str,
+        _all_users_can_read_crates: &str,
+    ) -> AuthResult<()> {
         self.ensure_valid_token(token_str)
     }
 
-    async fn auth_crate_download(&self, token_str: &str, _all_users_can_read_crates: &str) -> AuthResult<()> {
+    async fn auth_crate_download(
+        &self,
+        token_str: &str,
+        _all_users_can_read_crates: &str,
+    ) -> AuthResult<()> {
         self.ensure_valid_token(token_str)
     }
 
@@ -246,7 +293,11 @@ struct Owners {
 impl Owners {
     pub fn register(&mut self, login: &str, token: &HashedToken) -> AuthResult<()> {
         if self.owner_tokens.is_empty() {
-            self.owner_tokens = self.token_owners.iter().map(|(k, v)| (v.clone(), k.clone())).collect();
+            self.owner_tokens = self
+                .token_owners
+                .iter()
+                .map(|(k, v)| (v.clone(), k.clone()))
+                .collect();
         }
 
         if self.owner_tokens.contains_key(login) {
@@ -258,11 +309,21 @@ impl Owners {
     }
 
     pub fn login_for_token(&self, token: &HashedToken) -> AuthResult<&str> {
-        self.token_owners.get(token).map(|x| &**x).ok_or(AuthError::InvalidCredentials)
+        self.token_owners
+            .get(token)
+            .map(|x| &**x)
+            .ok_or(AuthError::InvalidCredentials)
     }
 
-    pub fn ensure_authorized_for_crate(&self, hashed_token: &HashedToken, crate_name: &str) -> AuthResult<()> {
-        let owners = self.crate_owners.get(crate_name).ok_or(AuthError::CrateNotFound)?;
+    pub fn ensure_authorized_for_crate(
+        &self,
+        hashed_token: &HashedToken,
+        crate_name: &str,
+    ) -> AuthResult<()> {
+        let owners = self
+            .crate_owners
+            .get(crate_name)
+            .ok_or(AuthError::CrateNotFound)?;
         let login = self.login_for_token(hashed_token)?;
         if owners.contains(login) {
             Ok(())
@@ -291,34 +352,84 @@ impl fmt::Debug for HashedToken {
 #[tokio::test]
 async fn test_fs_tokens() {
     let dir = tempfile::tempdir().unwrap();
-    let auth = FsAuthProvider::new(Config { auth_path: dir.path().to_path_buf(), auth_tokens_pepper: [123; 18] }).unwrap();
+    let auth = FsAuthProvider::new(Config {
+        auth_path: dir.path().to_path_buf(),
+        auth_tokens_pepper: [123; 18],
+    })
+    .unwrap();
     let user1 = auth.register("user1").await.unwrap();
     let user2 = auth.register("user2").await.unwrap();
     assert_ne!(user1, user2);
-    assert!(matches!(auth.auth_yank(&user1, "crate1").await, Err(AuthError::CrateNotFound)));
-    assert!(matches!(auth.auth_yank("badtoken", "crate1").await, Err(AuthError::InvalidCredentials)));
-    assert!(matches!(auth.publish("badtoken", "crate1").await, Err(AuthError::InvalidCredentials)));
+    assert!(matches!(
+        auth.auth_yank(&user1, "crate1").await,
+        Err(AuthError::CrateNotFound)
+    ));
+    assert!(matches!(
+        auth.auth_yank("badtoken", "crate1").await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(matches!(
+        auth.publish("badtoken", "crate1").await,
+        Err(AuthError::InvalidCredentials)
+    ));
     auth.publish(&user1, "crate1").await.unwrap();
-    assert!(matches!(auth.publish(&user2, "crate1").await, Err(AuthError::Forbidden)));
+    assert!(matches!(
+        auth.publish(&user2, "crate1").await,
+        Err(AuthError::Forbidden)
+    ));
     auth.auth_yank(&user1, "crate1").await.unwrap();
     auth.add_owners(&user1, &["user2"], "crate1").await.unwrap();
     auth.auth_yank(&user2, "crate1").await.unwrap();
     auth.publish(&user2, "crate1").await.unwrap();
 
     // reload
-    let auth = FsAuthProvider::new(Config { auth_path: dir.path().to_path_buf(), auth_tokens_pepper: [123; 18] }).unwrap();
+    let auth = FsAuthProvider::new(Config {
+        auth_path: dir.path().to_path_buf(),
+        auth_tokens_pepper: [123; 18],
+    })
+    .unwrap();
 
-    assert!(matches!(auth.remove_owners(&user1, &["user1"], "bad_crate").await, Err(AuthError::CrateNotFound)));
-    assert!(matches!(auth.auth_yank(&user1, "bad_crate").await, Err(AuthError::CrateNotFound)));
-    auth.remove_owners(&user2, &["user1"], "crate1").await.unwrap();
-    assert!(matches!(auth.publish(&user1, "crate1").await, Err(AuthError::Forbidden)));
+    assert!(matches!(
+        auth.remove_owners(&user1, &["user1"], "bad_crate").await,
+        Err(AuthError::CrateNotFound)
+    ));
+    assert!(matches!(
+        auth.auth_yank(&user1, "bad_crate").await,
+        Err(AuthError::CrateNotFound)
+    ));
+    auth.remove_owners(&user2, &["user1"], "crate1")
+        .await
+        .unwrap();
+    assert!(matches!(
+        auth.publish(&user1, "crate1").await,
+        Err(AuthError::Forbidden)
+    ));
     auth.publish(&user2, "crate1").await.unwrap();
-    assert!(matches!(auth.remove_owners(&user1, &["user2"], "crate1").await, Err(AuthError::Forbidden)));
-    assert!(matches!(auth.remove_owners(&user1, &["user1"], "crate1").await, Err(AuthError::Forbidden)));
+    assert!(matches!(
+        auth.remove_owners(&user1, &["user2"], "crate1").await,
+        Err(AuthError::Forbidden)
+    ));
+    assert!(matches!(
+        auth.remove_owners(&user1, &["user1"], "crate1").await,
+        Err(AuthError::Forbidden)
+    ));
 
     // change pepper to invalidate all tokens
-    let auth = FsAuthProvider::new(Config { auth_path: dir.path().to_path_buf(), auth_tokens_pepper: [99; 18] }).unwrap();
-    assert!(matches!(auth.auth_yank(&user2, "crate1").await, Err(AuthError::InvalidCredentials)));
-    assert!(matches!(auth.publish(&user2, "crate1").await, Err(AuthError::InvalidCredentials)));
-    assert!(matches!(auth.publish(&user1, "crate1").await, Err(AuthError::InvalidCredentials)));
+    let auth = FsAuthProvider::new(Config {
+        auth_path: dir.path().to_path_buf(),
+        auth_tokens_pepper: [99; 18],
+    })
+    .unwrap();
+    assert!(matches!(
+        auth.auth_yank(&user2, "crate1").await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(matches!(
+        auth.publish(&user2, "crate1").await,
+        Err(AuthError::InvalidCredentials)
+    ));
+    assert!(matches!(
+        auth.publish(&user1, "crate1").await,
+        Err(AuthError::InvalidCredentials)
+    ));
 }

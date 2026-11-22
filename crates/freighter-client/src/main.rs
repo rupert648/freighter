@@ -3,10 +3,10 @@
 //! ```
 
 use clap::{Parser, Subcommand};
+use freighter_api_types::index::DependencyKind;
 use freighter_api_types::index::request::Publish;
 use freighter_api_types::index::request::PublishDependency;
 use freighter_api_types::index::response::CompletedPublication;
-use freighter_api_types::index::DependencyKind;
 use freighter_client::Client;
 use semver::VersionReq;
 use std::io::Read;
@@ -35,19 +35,24 @@ enum Commands {
 async fn main() {
     let args = Args::parse();
 
-    let mut client = Client::new(&args.registry_url, args.auth_token).await.unwrap();
+    let mut client = Client::new(&args.registry_url, args.auth_token)
+        .await
+        .unwrap();
 
     match args.command {
         Commands::Register { username } => {
             client.register(&username).await.unwrap();
             println!("{}", client.token().unwrap_or_default());
-        },
+        }
         Commands::Download { specs } => {
             for s in specs {
                 let (name, version) = s.split_once('@').expect("Spec must be name@version");
                 let path = PathBuf::from(format!("{name}-{version}.crate"));
                 if !path.exists() {
-                    let tarball = client.download_crate(name, &version.parse().unwrap()).await.unwrap();
+                    let tarball = client
+                        .download_crate(name, &version.parse().unwrap())
+                        .await
+                        .unwrap();
                     std::fs::write(path, tarball).unwrap();
                 }
             }
@@ -61,28 +66,50 @@ async fn main() {
                     Err(e) => {
                         failures += 1;
                         eprintln!("{package_spec}: failed: {e}");
-                    },
+                    }
                 }
             }
             if failures != 0 {
                 panic!("Publish failed ({failures})");
             }
-        },
+        }
     }
 }
 
-async fn publish_from_tarball(client: &Client, crate_tarball: PathBuf) -> (String, Result<CompletedPublication, freighter_client::Error>) {
+async fn publish_from_tarball(
+    client: &Client,
+    crate_tarball: PathBuf,
+) -> (
+    String,
+    Result<CompletedPublication, freighter_client::Error>,
+) {
     let tarball = std::fs::read(crate_tarball).expect("tarball file");
     let manifest = cargo_toml_from_tarball(&tarball).expect("tarball");
     let package = manifest.package();
     let package_spec = format!("{}@{}", package.name(), package.version());
-    let all_deps = manifest.dependencies.iter().map(|(key, dep)| (key.as_str(), dep, DependencyKind::Normal))
-        .chain(manifest.build_dependencies.iter().map(|(key, dep)| (key.as_str(), dep, DependencyKind::Build)))
+    let all_deps = manifest
+        .dependencies
+        .iter()
+        .map(|(key, dep)| (key.as_str(), dep, DependencyKind::Normal))
+        .chain(
+            manifest
+                .build_dependencies
+                .iter()
+                .map(|(key, dep)| (key.as_str(), dep, DependencyKind::Build)),
+        )
         .map(|(key, dep, kind)| (key, dep, kind, None))
         .chain(manifest.target.iter().flat_map(|(target, tdeps)| {
             let target = Some(target.as_str());
-            tdeps.dependencies.iter().map(|(key, dep)| (key.as_str(), dep, DependencyKind::Normal))
-                .chain(tdeps.build_dependencies.iter().map(|(key, dep)| (key.as_str(), dep, DependencyKind::Build)))
+            tdeps
+                .dependencies
+                .iter()
+                .map(|(key, dep)| (key.as_str(), dep, DependencyKind::Normal))
+                .chain(
+                    tdeps
+                        .build_dependencies
+                        .iter()
+                        .map(|(key, dep)| (key.as_str(), dep, DependencyKind::Build)),
+                )
                 .map(move |(key, dep, kind)| (key, dep, kind, target))
         }));
     let published = client
@@ -90,28 +117,33 @@ async fn publish_from_tarball(client: &Client, crate_tarball: PathBuf) -> (Strin
             &Publish {
                 name: package.name().into(),
                 vers: package.version().parse().unwrap(),
-                deps: all_deps.map(|(key, dep, kind, target)| {
-                    let (package_name, explicit_name_in_toml) = if let Some(package) = dep.package() {
-                        (package.into(), Some(key.into()))
-                    } else {
-                        (key.into(), None)
-                    };
-                    PublishDependency {
-                        name: package_name,
-                        version_req: VersionReq::parse(dep.req()).unwrap(),
-                        features: dep.req_features().to_vec(),
-                        optional: dep.optional(),
-                        default_features: dep.detail().is_none_or(|det| det.default_features),
-                        target: target.map(From::from),
-                        kind,
-                        registry: if dep.detail().is_some_and(|d| d.registry.as_ref().is_some_and(|r| r != "crates-io")) {
-                            None
-                        } else {
-                            Some("https://github.com/rust-lang/crates.io-index".into())
-                        },
-                        explicit_name_in_toml,
-                    }
-                }).collect(),
+                deps: all_deps
+                    .map(|(key, dep, kind, target)| {
+                        let (package_name, explicit_name_in_toml) =
+                            if let Some(package) = dep.package() {
+                                (package.into(), Some(key.into()))
+                            } else {
+                                (key.into(), None)
+                            };
+                        PublishDependency {
+                            name: package_name,
+                            version_req: VersionReq::parse(dep.req()).unwrap(),
+                            features: dep.req_features().to_vec(),
+                            optional: dep.optional(),
+                            default_features: dep.detail().is_none_or(|det| det.default_features),
+                            target: target.map(From::from),
+                            kind,
+                            registry: if dep.detail().is_some_and(|d| {
+                                d.registry.as_ref().is_some_and(|r| r != "crates-io")
+                            }) {
+                                None
+                            } else {
+                                Some("https://github.com/rust-lang/crates.io-index".into())
+                            },
+                            explicit_name_in_toml,
+                        }
+                    })
+                    .collect(),
                 authors: vec![],
                 description: package.description().map(From::from),
                 documentation: package.documentation().map(From::from),

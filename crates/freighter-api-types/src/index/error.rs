@@ -8,7 +8,9 @@ use thiserror::Error;
 pub enum IndexError {
     #[error("A resource conflict occurred while attempting an operation: {0}")]
     Conflict(String),
-    #[error("Requested a crate with a name that is too long (64) or contains non-ASCII characters or punctuation")]
+    #[error(
+        "Requested a crate with a name that is too long (64) or contains non-ASCII characters or punctuation"
+    )]
     CrateNameNotAllowed,
     #[error("Failed to find the resource")]
     NotFound,
