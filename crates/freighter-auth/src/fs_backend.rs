@@ -85,6 +85,7 @@ impl FsAuthProvider {
                 crate_owners: HashMap::default(),
                 owner_tokens: HashMap::default(),
                 token_owners: HashMap::default(),
+                user_ids: HashMap::default(),
             })
         }
     }
@@ -162,11 +163,13 @@ impl AuthProvider for FsAuthProvider {
     async fn list_owners(&self, _owner_list_is_public: &str, crate_name: &str) -> AuthResult<Vec<ListedOwner>> {
         let all_owners = &*self.owners()?;
         let owners = all_owners.crate_owners.get(crate_name).ok_or(AuthError::CrateNotFound)?;
-        Ok(owners.iter().map(|login| ListedOwner {
-            id: 0,
-            login: login.to_string(),
-            name: None,
-        }).collect())
+        Ok(owners.iter().map(|login| all_owners.listed_owner(login)).collect())
+    }
+
+    async fn token_owner(&self, token_str: &str) -> AuthResult<ListedOwner> {
+        let hashed_token = self.token_from_str(token_str)?;
+        let owners = &*self.owners()?;
+        Ok(owners.listed_owner(owners.login_for_token(&hashed_token)?))
     }
 
     async fn add_owners(&self, token_str: &str, users: &[&str], crate_name: &str) -> AuthResult<()> {
@@ -238,6 +241,11 @@ struct Owners {
     token_owners: HashMap<HashedToken, Box<str>>,
     crate_owners: HashMap<Box<str>, BTreeSet<Box<str>>>,
 
+    /// Stable numeric user IDs, assigned at registration starting from 1.
+    /// Users registered before IDs were introduced have none and are listed as 0.
+    #[serde(default)]
+    user_ids: HashMap<Box<str>, u32>,
+
     /// Reverse lookup index
     #[serde(skip, default)]
     owner_tokens: HashMap<Box<str>, HashedToken>,
@@ -254,7 +262,17 @@ impl Owners {
         }
         self.owner_tokens.insert(login.into(), token.clone());
         self.token_owners.insert(token.clone(), login.into());
+        let next_id = self.user_ids.values().max().map_or(1, |id| id + 1);
+        self.user_ids.insert(login.into(), next_id);
         Ok(())
+    }
+
+    fn listed_owner(&self, login: &str) -> ListedOwner {
+        ListedOwner {
+            id: self.user_ids.get(login).copied().unwrap_or(0),
+            login: login.to_string(),
+            name: None,
+        }
     }
 
     pub fn login_for_token(&self, token: &HashedToken) -> AuthResult<&str> {
@@ -321,4 +339,26 @@ async fn test_fs_tokens() {
     assert!(matches!(auth.auth_yank(&user2, "crate1").await, Err(AuthError::InvalidCredentials)));
     assert!(matches!(auth.publish(&user2, "crate1").await, Err(AuthError::InvalidCredentials)));
     assert!(matches!(auth.publish(&user1, "crate1").await, Err(AuthError::InvalidCredentials)));
+}
+
+#[cfg(test)]
+#[tokio::test]
+async fn test_fs_token_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = Config { auth_path: dir.path().to_path_buf(), auth_tokens_pepper: [123; 18] };
+    let auth = FsAuthProvider::new(config.clone()).unwrap();
+    let user1 = auth.register("user1").await.unwrap();
+    let user2 = auth.register("user2").await.unwrap();
+    assert!(matches!(auth.token_owner("badtoken").await, Err(AuthError::InvalidCredentials)));
+
+    // reload, so the IDs must have been persisted
+    let auth = FsAuthProvider::new(config).unwrap();
+    let owner1 = auth.token_owner(&user1).await.unwrap();
+    let owner2 = auth.token_owner(&user2).await.unwrap();
+    assert_eq!((owner1.id, owner1.login.as_str()), (1, "user1"));
+    assert_eq!((owner2.id, owner2.login.as_str()), (2, "user2"));
+
+    auth.publish(&user1, "crate1").await.unwrap();
+    let listed = auth.list_owners(&user1, "crate1").await.unwrap();
+    assert_eq!(listed.iter().map(|o| o.id).collect::<Vec<_>>(), [1]);
 }

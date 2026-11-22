@@ -58,6 +58,12 @@ pub trait AuthProvider {
     /// ownership of the new crate.
     async fn publish(&self, token: &str, crate_name: &str) -> AuthResult<()>;
 
+    /// Identify the user a token belongs to, for example to record who published a version.
+    async fn token_owner(&self, token: &str) -> AuthResult<ListedOwner> {
+        let _ = token;
+        Err(AuthError::Unimplemented)
+    }
+
     /// Verify that a user has permission to yank or unyank versions of a crate.
     async fn auth_yank(&self, token: &str, crate_name: &str) -> AuthResult<()>;
 
