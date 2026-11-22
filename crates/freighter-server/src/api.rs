@@ -8,8 +8,11 @@ use axum::{Form, Json, Router};
 use chrono::Utc;
 use freighter_api_types::auth::request::AuthForm;
 use freighter_api_types::index::request::{Publish, SearchQuery};
-use freighter_api_types::index::response::{CompletedPublication, SearchResults, YankResult};
-use freighter_api_types::index::{IndexError, PublishedVersion};
+use freighter_api_types::index::response::{
+    CompletedPublication, CrateVersion, CrateVersionMetadata, CrateVersions, SearchResults,
+    VersionMetadata, YankResult,
+};
+use freighter_api_types::index::{CrateDetails, IndexError, PublishedVersion};
 use freighter_api_types::ownership::response::{ChangedOwnership, OwnerList};
 use freighter_api_types::storage::StorageError;
 use freighter_auth::AuthError;
@@ -30,6 +33,8 @@ pub fn api_router() -> Router<Arc<ServiceState>> {
         .route("/new", put(publish))
         .route("/:crate_name/:version/yank", delete(yank))
         .route("/:crate_name/:version/unyank", put(unyank))
+        .route("/:crate_name", get(crate_versions))
+        .route("/:crate_name/:version", get(crate_version))
         .route("/:crate_name/owners", get(list_owners))
         .route("/:crate_name/owners", delete(remove_owners))
         .route("/:crate_name/owners", put(add_owners))
@@ -141,6 +146,7 @@ async fn publish(
                 IndexError::Conflict(_) => "conflict",
                 IndexError::CrateNameNotAllowed => "crate_name_not_allowed",
                 IndexError::NotFound => "crate_not_found",
+                IndexError::Unimplemented => "unimplemented",
                 IndexError::ServiceError(_) => "service_error",
             };
 
@@ -154,6 +160,78 @@ async fn publish(
             }
             Err(e.into())
         }
+    }
+}
+
+async fn crate_versions(
+    headers: HeaderMap,
+    State(state): State<Arc<ServiceState>>,
+    Path(name): Path<String>,
+) -> axum::response::Result<Json<CrateVersions>> {
+    let details = crate_details(&headers, &state, &name).await?;
+    let versions = details
+        .versions
+        .iter()
+        .map(|entry| version_metadata(entry, &details.published))
+        .collect();
+
+    Ok(Json(CrateVersions { versions }))
+}
+
+async fn crate_version(
+    headers: HeaderMap,
+    State(state): State<Arc<ServiceState>>,
+    Path((name, version)): Path<(String, Version)>,
+) -> axum::response::Result<Json<CrateVersionMetadata>> {
+    let details = crate_details(&headers, &state, &name).await?;
+    let entry = details
+        .versions
+        .iter()
+        .find(|entry| entry.vers == version)
+        .ok_or(StatusCode::NOT_FOUND)?;
+
+    Ok(Json(CrateVersionMetadata {
+        version: version_metadata(entry, &details.published),
+    }))
+}
+
+/// Loads a crate for the metadata endpoints, authorizing it like an index fetch.
+async fn crate_details(
+    headers: &HeaderMap,
+    state: &ServiceState,
+    name: &str,
+) -> axum::response::Result<CrateDetails> {
+    if state.config.auth_required {
+        let token = state
+            .auth
+            .token_from_headers(headers)?
+            .ok_or((StatusCode::UNAUTHORIZED, "Auth token missing"))?;
+
+        state.auth.auth_index_fetch(token, name).await?;
+    }
+
+    Ok(state.index.get_crate(name).await?)
+}
+
+fn version_metadata(entry: &CrateVersion, published: &[PublishedVersion]) -> VersionMetadata {
+    let published = published.iter().find(|p| p.vers == entry.vers);
+    let mut features = entry.features.clone();
+    features.extend(entry.features2.clone());
+
+    VersionMetadata {
+        crate_name: entry.name.clone(),
+        num: entry.vers.clone(),
+        yanked: entry.yanked,
+        created_at: published.map(|p| p.created_at),
+        published_by: published.and_then(|p| p.published_by.clone()),
+        crate_size: published.map(|p| p.crate_size),
+        description: published.and_then(|p| p.description.clone()),
+        documentation: published.and_then(|p| p.documentation.clone()),
+        homepage: published.and_then(|p| p.homepage.clone()),
+        license: published.and_then(|p| p.license.clone()),
+        repository: published.and_then(|p| p.repository.clone()),
+        features,
+        lib_links: entry.links.clone(),
     }
 }
 

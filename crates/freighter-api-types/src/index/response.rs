@@ -1,4 +1,5 @@
 use super::DependencyKind;
+use crate::ownership::response::ListedOwner;
 use chrono::{DateTime, Utc};
 use semver::{Version, VersionReq};
 #[cfg(any(feature = "index", feature = "client"))]
@@ -281,4 +282,40 @@ impl Default for YankResult {
     fn default() -> Self {
         Self { ok: true }
     }
+}
+
+/// A version in the shape of crates.io's `/api/v1/crates` endpoints, limited to the fields
+/// Freighter records. Versions published before Freighter recorded publications have no
+/// `created_at`, `published_by` or `crate_size`, and none of the manifest metadata.
+#[cfg_attr(feature = "client", derive(Deserialize))]
+#[cfg_attr(feature = "server", derive(Serialize))]
+pub struct VersionMetadata {
+    #[cfg_attr(any(feature = "client", feature = "server"), serde(rename = "crate"))]
+    pub crate_name: String,
+    pub num: Version,
+    pub yanked: bool,
+    pub created_at: Option<DateTime<Utc>>,
+    pub published_by: Option<ListedOwner>,
+    pub crate_size: Option<u64>,
+    pub description: Option<String>,
+    pub documentation: Option<String>,
+    pub homepage: Option<String>,
+    pub license: Option<String>,
+    pub repository: Option<String>,
+    pub features: HashMap<String, Vec<String>>,
+    pub lib_links: Option<String>,
+}
+
+/// Response body of `GET /api/v1/crates/{name}`.
+#[cfg_attr(feature = "client", derive(Deserialize))]
+#[cfg_attr(feature = "server", derive(Serialize))]
+pub struct CrateVersions {
+    pub versions: Vec<VersionMetadata>,
+}
+
+/// Response body of `GET /api/v1/crates/{name}/{version}`.
+#[cfg_attr(feature = "client", derive(Deserialize))]
+#[cfg_attr(feature = "server", derive(Serialize))]
+pub struct CrateVersionMetadata {
+    pub version: VersionMetadata,
 }

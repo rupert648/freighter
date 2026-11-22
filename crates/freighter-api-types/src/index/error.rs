@@ -12,6 +12,8 @@ pub enum IndexError {
     CrateNameNotAllowed,
     #[error("Failed to find the resource")]
     NotFound,
+    #[error("This index does not support the operation")]
+    Unimplemented,
     #[error("Encountered uncategorized error")]
     ServiceError(#[from] anyhow::Error),
 }
@@ -42,6 +44,7 @@ impl IntoResponse for IndexError {
                 StatusCode::CONFLICT
             }
             Self::NotFound => StatusCode::NOT_FOUND,
+            Self::Unimplemented => StatusCode::NOT_IMPLEMENTED,
             Self::CrateNameNotAllowed => StatusCode::BAD_REQUEST,
             Self::ServiceError(error) => {
                 tracing::error!(?error, "Encountered service error in index operation");

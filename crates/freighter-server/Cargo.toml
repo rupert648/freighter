@@ -52,6 +52,8 @@ tokio = { workspace = true }
 
 [dev-dependencies]
 freighter-api-types = { workspace = true, features = ["client"] }
+freighter-auth = { workspace = true, features = ["fs-backend"] }
+freighter-fs-index = { workspace = true }
 async-trait = { workspace = true }
 hyper = { workspace = true }
 tower = { workspace = true }

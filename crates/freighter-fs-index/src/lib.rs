@@ -8,7 +8,8 @@ use freighter_api_types::index::response::{
     ListAllCrateVersion, SearchResults, SearchResultsEntry, SearchResultsMeta,
 };
 use freighter_api_types::index::{
-    CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion, SparseEntries,
+    CrateDetails, CrateVersionExists, IndexError, IndexProvider, IndexResult, PublishedVersion,
+    SparseEntries,
 };
 use freighter_api_types::storage::MetadataStorageProvider;
 use freighter_storage::fs::FsStorageProvider;
@@ -163,6 +164,11 @@ impl IndexProvider for FsIndexProvider {
             .deserialized()
             .await
             .map(|(versions, _, _)| versions)
+    }
+
+    async fn get_crate(&self, crate_name: &str) -> IndexResult<CrateDetails> {
+        let (versions, published, _) = self.access_crate(crate_name)?.shared().await.deserialized().await?;
+        Ok(CrateDetails { versions: versions.entries, published })
     }
 
     async fn confirm_existence(

@@ -87,6 +87,13 @@ impl From<response::CrateVersion> for request::Publish {
     }
 }
 
+/// Everything an index stores about a crate: its index entries and, for versions published
+/// since Freighter started recording them, the matching publications.
+pub struct CrateDetails {
+    pub versions: Vec<CrateVersion>,
+    pub published: Vec<PublishedVersion>,
+}
+
 pub struct SparseEntries {
     pub entries: Vec<CrateVersion>,
     pub last_modified: Option<DateTime<Utc>>,
@@ -192,6 +199,15 @@ pub trait IndexProvider: Sync {
         tarball_checksum: [u8; 32],
         end_step: Pin<&mut (dyn Future<Output = IndexResult<()>> + Send)>,
     ) -> IndexResult<CompletedPublication>;
+    /// Get the index entries and recorded publications of a crate, for the crates.io-compatible
+    /// metadata API.
+    ///
+    /// If the crate could not be found in the index, [`IndexError::NotFound`] will be returned.
+    async fn get_crate(&self, crate_name: &str) -> IndexResult<CrateDetails> {
+        let _ = crate_name;
+        Err(IndexError::Unimplemented)
+    }
+
     /// List crates in the index, optionally specifying pagination.
     ///
     /// If no pagination is provided, all crates should be returned.
