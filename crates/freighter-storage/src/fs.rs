@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use freighter_api_types::storage::{
-    Bytes, FileResponse, Metadata, MetadataStorageProvider, StorageError, StorageResult,
+    Bytes, FileResponse, Metadata, MetadataStorageProvider, StorageError, StorageProvider,
+    StorageResult,
 };
 use std::fs::File;
 use std::io::{self, Read, Write};
@@ -77,6 +78,45 @@ impl MetadataStorageProvider for FsStorageProvider {
     }
 }
 
+/// Stores crate archives alongside the index files, for registries that run without a bucket.
+#[async_trait]
+impl StorageProvider for FsStorageProvider {
+    async fn pull_crate(
+        &self,
+        name: &str,
+        version: &str,
+        tarball_checksum: [u8; 32],
+    ) -> StorageResult<FileResponse> {
+        self.pull_file(&crate::crate_path(name, version, tarball_checksum))
+            .await
+    }
+
+    async fn put_crate(
+        &self,
+        name: &str,
+        version: &str,
+        crate_bytes: Bytes,
+        tarball_checksum: [u8; 32],
+    ) -> StorageResult<()> {
+        let path = crate::crate_path(name, version, tarball_checksum);
+        self.put_file(&path, crate_bytes, Metadata::default()).await
+    }
+
+    async fn delete_crate(
+        &self,
+        name: &str,
+        version: &str,
+        tarball_checksum: [u8; 32],
+    ) -> StorageResult<()> {
+        self.delete_file(&crate::crate_path(name, version, tarball_checksum))
+            .await
+    }
+
+    async fn healthcheck(&self) -> anyhow::Result<()> {
+        MetadataStorageProvider::healthcheck(self).await
+    }
+}
+
 fn append_dir(path: &Path, out: &mut Vec<String>) -> StorageResult<()> {
     for e in std::fs::read_dir(path)? {
         let e = e?;
@@ -89,4 +129,30 @@ fn append_dir(path: &Path, out: &mut Vec<String>) -> StorageResult<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn stores_crate_archives_by_checksum() {
+        let dir = tempfile::tempdir().unwrap();
+        let storage = FsStorageProvider::new(dir.path().to_path_buf()).unwrap();
+        let archive = Bytes::from_static(b"archive");
+
+        storage
+            .put_crate("demo", "1.0.0", archive.clone(), [1; 32])
+            .await
+            .unwrap();
+        let pulled = storage.pull_crate("demo", "1.0.0", [1; 32]).await.unwrap();
+        assert_eq!(pulled.data, archive);
+        assert!(storage.pull_crate("demo", "1.0.0", [2; 32]).await.is_err());
+
+        storage
+            .delete_crate("demo", "1.0.0", [1; 32])
+            .await
+            .unwrap();
+        assert!(storage.pull_crate("demo", "1.0.0", [1; 32]).await.is_err());
+    }
 }
